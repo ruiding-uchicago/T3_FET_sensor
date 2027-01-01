@@ -40,7 +40,7 @@ def tokenize(text: str) -> list[str]:
 
 
 def extract_json(content: str) -> str | None:
-    """The JSON block of a model answer: a fenced block, a bare object, or the longest object found."""
+    """The JSON block of a model answer: a fenced block, a bare object, or the longest valid object found."""
     if not content or not content.strip():
         return None
     start = content.find("```json\n")
@@ -51,8 +51,20 @@ def extract_json(content: str) -> str | None:
     text = content.strip()
     if text.startswith("{") and text.endswith("}"):
         return text
-    matches = re.findall(r"\{.*?\}", text, re.DOTALL)
-    return max(matches, key=len) if matches else None
+    decoder = json.JSONDecoder()
+    best = None
+    for start, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            obj, end = decoder.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            candidate = text[start:start + end]
+            if best is None or len(candidate) > len(best):
+                best = candidate
+    return best
 
 
 def bleu(reference: str, candidate: str) -> float | None:
